@@ -1,0 +1,63 @@
+{
+    "name": "stata-viewer",
+    "publisher": "DiegoMenares",
+    "displayName": "Stata Viewer",
+    "description": "Visualize Stata .dta files in a tabular view",
+    "version": "0.0.1",
+    "license": "MIT",
+    "icon": "media/icon.png",
+    "keywords": [
+        "stata",
+        "dta",
+        "data-viewer",
+        "data-science",
+        "statistics"
+    ],
+    "engines": {
+        "vscode": "^1.85.0"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/dmenares93/stata-viewer.git"
+    },
+    "homepage": "https://github.com/dmenares93/stata-viewer",
+    "bugs": {
+        "url": "https://github.com/dmenares93/stata-viewer/issues"
+    },
+    "categories": [
+        "Visualization",
+        "Data Science"
+    ],
+    "activationEvents": [],
+    "main": "./dist/extension.js",
+    "contributes": {
+        "customEditors": [
+            {
+                "viewType": "stataViewer.dta",
+                "displayName": "Stata Data Viewer",
+                "selector": [
+                    {
+                        "filenamePattern": "*.dta"
+                    }
+                ],
+                "priority": "default"
+            }
+        ]
+    },
+    "scripts": {
+        "vscode:prepublish": "npm run compile",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "pretest": "npm run compile && npm run lint",
+        "lint": "eslint src --ext ts",
+        "test": "node ./out/test/runTest.js"
+    },
+    "devDependencies": {
+        "@types/vscode": "^1.85.0",
+        "@types/node": "20.x",
+        "typescript": "^5.3.3",
+        "eslint": "^8.56.0",
+        "@typescript-eslint/parser": "^6.19.1",
+        "@typescript-eslint/eslint-plugin": "^6.19.1"
+    }
+}

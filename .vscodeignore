@@ -1,0 +1,24 @@
+.git/**
+.github/**
+.vscode/**
+.claude/**
+node_modules/**
+tokens
+*.token
+.env
+.env.*
+secrets/**
+PUBLISHING.md
+README_PUBLISHER.md
+src/**
+out/**
+tsconfig.json
+.gitignore
+ChatGPT Image 8 may 2026, 22_09_32.png
+datos_python.csv
+datos_python.dta
+debug.ts
+generar_stata_pandas.py
+media/*.backup
+media/*.fixed
+media/*.tmp
