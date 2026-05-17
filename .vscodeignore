@@ -22,3 +22,10 @@ generar_stata_pandas.py
 media/*.backup
 media/*.fixed
 media/*.tmp
+*.vsix
+**/*.map
+.DS_Store
+.vscode-test/**
+.npmrc
+.mypy_cache/**
+*.dta

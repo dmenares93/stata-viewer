@@ -157,6 +157,9 @@ body {
 table {
     border-collapse: collapse;
     width: 100%;
+    /* fixed: the explicit per-column width wins, so long text gets clipped
+       with an ellipsis instead of forcing the column wider than requested. */
+    table-layout: fixed;
 }
 
 th,
@@ -178,7 +181,9 @@ th {
     font-weight: 600;
     cursor: pointer;
     user-select: none;
-    min-width: 50px;
+    /* No content-based minimum: with table-layout:fixed the explicit width
+       rules, and the resize handler enforces its own 40px floor. */
+    min-width: 0;
 }
 
 th:hover {

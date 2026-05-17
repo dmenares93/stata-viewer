@@ -12,6 +12,9 @@
     let pageOffset = 0;
 
     let visibleColumns = new Set();
+    let colWidths = {};                           // header name -> px width (persists across re-renders)
+    const DEFAULT_COL_WIDTH = 140;                // numeric/default
+    const DEFAULT_STR_COL_WIDTH = 240;            // string columns start wider
     let sortSpec = [];                            // [{ col: 'edad', dir: 'asc' }, ...]
     let showLabels = false;
     let filterQuery = '';
@@ -126,6 +129,7 @@
         totalFiltered = payload.page.totalFiltered;
         totalAll = payload.page.totalAll;
         visibleColumns = new Set(meta.headers.map((_, i) => i));
+        colWidths = {};
         sortSpec = [];
         filterQuery = '';
         searchInput.value = '';
@@ -315,12 +319,21 @@
         initColumnResize();
     }
 
+    function defaultColWidth(i) {
+        const t = meta.types && meta.types[i];
+        const isStr = typeof t === 'string' && t.startsWith('str');
+        return isStr ? DEFAULT_STR_COL_WIDTH : DEFAULT_COL_WIDTH;
+    }
+
     function renderHeader() {
         tableHead.innerHTML = '';
         const tr = document.createElement('tr');
         meta.headers.forEach((header, i) => {
             if (!visibleColumns.has(i)) return;
             const th = document.createElement('th');
+            th.dataset.col = header;
+            const w = colWidths[header] != null ? colWidths[header] : defaultColWidth(i);
+            th.style.width = w + 'px';
             const sortInfo = sortSpec.findIndex(s => s.col === header);
             const sortDir = sortInfo >= 0 ? sortSpec[sortInfo].dir : null;
             const sortIdx = sortInfo >= 0 && sortSpec.length > 1 ? sortInfo + 1 : null;
@@ -844,9 +857,11 @@
         document.addEventListener('mousemove', e => {
             if (!resizingCol) return;
             const delta = e.clientX - resizeStartX;
-            const w = Math.max(50, resizeStartWidth + delta);
+            const w = Math.max(40, resizeStartWidth + delta);
             resizingCol.style.width = w + 'px';
-            resizingCol.style.minWidth = w + 'px';
+            // Persist so sort/filter/paging re-renders keep the chosen width.
+            const col = resizingCol.dataset.col;
+            if (col != null) colWidths[col] = w;
         });
         document.addEventListener('mouseup', () => { resizingCol = null; });
     }
