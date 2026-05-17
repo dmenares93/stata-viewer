@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import * as fs from 'fs';
 import { DtaParser, DtaColumnar } from './parser';
 import { DtaView, SortSpec, FilterSpec } from './dtaView';
 import { compileFilter, FilterCompileError } from './filterCompiler';
@@ -47,8 +48,18 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
             if (loadingPromise) return loadingPromise;
             loadingPromise = (async () => {
                 if (!cachedBuffer) {
-                    const fileData = await vscode.workspace.fs.readFile(document.uri);
-                    cachedBuffer = Buffer.from(fileData);
+                    // Read directly from the local filesystem with Node `fs`.
+                    // vscode.workspace.fs.readFile marshals the whole file through
+                    // the extension-host RPC layer and effectively hangs on very
+                    // large files (>1 GB). Node fs reads the same file in <300ms.
+                    // For non-file schemes, fall back to the workspace FS API.
+                    if (document.uri.scheme === 'file') {
+                        cachedBuffer = await fs.promises.readFile(document.uri.fsPath);
+                    } else {
+                        const fileData = await vscode.workspace.fs.readFile(document.uri);
+                        // Wrap without copying (avoids a full second copy of the buffer).
+                        cachedBuffer = Buffer.from(fileData.buffer, fileData.byteOffset, fileData.byteLength);
+                    }
                 }
                 if (!columnar) {
                     columnar = await DtaParser.parseColumnarAsync(cachedBuffer, {

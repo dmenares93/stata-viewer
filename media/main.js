@@ -18,6 +18,14 @@
     let sidebarVisible = true;
     let sidebarPosition = 'right';
 
+    // --- Body virtualization ---
+    // Rendering an entire page as DOM (e.g. 5000 rows x 877 cols = 4.4M <td>)
+    // freezes the webview. We instead render only the rows in (or near) the
+    // scroll viewport, with spacer rows preserving the real scroll height.
+    let estRowHeight = 31;        // refined after first paint from a real row
+    const ROW_OVERSCAN = 12;      // extra rows above/below the viewport
+    let virtScrollScheduled = false;
+
     // Pending host requests (for cancellation by id).
     let lastRequestId = 0;
     const pending = new Map();
@@ -54,6 +62,7 @@
     const layoutContainer = document.getElementById('layout-container');
     const tableHead = document.getElementById('table-head');
     const tableBody = document.getElementById('table-body');
+    const gridWrapper = document.getElementById('grid-wrapper');
     const varList = document.getElementById('var-list');
     const searchInput = document.getElementById('search');
     const searchBtn = document.getElementById('search-btn');
@@ -167,6 +176,7 @@
             pageOffset = res.page.offset;
             totalFiltered = res.page.totalFiltered;
             totalAll = res.page.totalAll;
+            gridWrapper.scrollTop = 0;
             renderBody();
             renderPaginationBar();
             succeeded = true;
@@ -297,6 +307,7 @@
 
     // --- Header / body rendering ---
     function renderTable() {
+        gridWrapper.scrollTop = 0;
         renderHeader();
         renderBody();
         initColumnResize();
@@ -324,36 +335,104 @@
         tableHead.appendChild(tr);
     }
 
-    function renderBody() {
-        tableBody.innerHTML = '';
-        const fragment = document.createDocumentFragment();
-        for (let r = 0; r < currentPageRows.length; r++) {
-            const rowData = currentPageRows[r];
-            const tr = document.createElement('tr');
-            for (let c = 0; c < meta.headers.length; c++) {
-                if (!visibleColumns.has(c)) continue;
-                const td = document.createElement('td');
-                const rawVal = rowData[c];
-                if (rawVal === null || rawVal === undefined) {
-                    td.textContent = '';
-                    td.classList.add('cell-missing');
-                } else if (showLabels && meta.valueLabels && meta.valueLabels[meta.headers[c]]) {
-                    const map = meta.valueLabels[meta.headers[c]];
-                    if (map[rawVal] !== undefined) {
-                        td.textContent = map[rawVal];
-                        td.title = `Value: ${rawVal}`;
-                    } else {
-                        td.textContent = String(rawVal);
-                    }
+    function visibleColCount() {
+        let n = 0;
+        for (let c = 0; c < meta.headers.length; c++) if (visibleColumns.has(c)) n++;
+        return n;
+    }
+
+    function buildRow(rowData) {
+        const tr = document.createElement('tr');
+        for (let c = 0; c < meta.headers.length; c++) {
+            if (!visibleColumns.has(c)) continue;
+            const td = document.createElement('td');
+            const rawVal = rowData[c];
+            if (rawVal === null || rawVal === undefined) {
+                td.textContent = '';
+                td.classList.add('cell-missing');
+            } else if (showLabels && meta.valueLabels && meta.valueLabels[meta.headers[c]]) {
+                const map = meta.valueLabels[meta.headers[c]];
+                if (map[rawVal] !== undefined) {
+                    td.textContent = map[rawVal];
+                    td.title = `Value: ${rawVal}`;
                 } else {
                     td.textContent = String(rawVal);
                 }
-                tr.appendChild(td);
+            } else {
+                td.textContent = String(rawVal);
             }
-            fragment.appendChild(tr);
+            tr.appendChild(td);
         }
-        tableBody.appendChild(fragment);
+        return tr;
     }
+
+    function spacerRow(height, colspan) {
+        const tr = document.createElement('tr');
+        tr.className = 'v-spacer';
+        const td = document.createElement('td');
+        td.colSpan = colspan;
+        td.style.padding = '0';
+        td.style.border = 'none';
+        td.style.height = height + 'px';
+        tr.appendChild(td);
+        return tr;
+    }
+
+    // Render only the rows in/near the scroll viewport. Spacer <tr>s above and
+    // below reserve the full scroll height so the scrollbar stays accurate.
+    function renderBody() {
+        const total = currentPageRows.length;
+        if (total === 0) { tableBody.innerHTML = ''; return; }
+
+        const colspan = Math.max(1, visibleColCount());
+        const viewportH = gridWrapper.clientHeight || 600;
+        const scrollTop = gridWrapper.scrollTop;
+
+        let start = Math.floor(scrollTop / estRowHeight) - ROW_OVERSCAN;
+        if (start < 0) start = 0;
+        const visibleCount = Math.ceil(viewportH / estRowHeight) + ROW_OVERSCAN * 2;
+        let end = start + visibleCount;
+        if (end > total) end = total;
+
+        const topH = start * estRowHeight;
+        const bottomH = (total - end) * estRowHeight;
+
+        const fragment = document.createDocumentFragment();
+        if (topH > 0) fragment.appendChild(spacerRow(topH, colspan));
+        for (let r = start; r < end; r++) {
+            fragment.appendChild(buildRow(currentPageRows[r]));
+        }
+        if (bottomH > 0) fragment.appendChild(spacerRow(bottomH, colspan));
+
+        tableBody.innerHTML = '';
+        tableBody.appendChild(fragment);
+
+        // Refine the row-height estimate from a real rendered row, then
+        // re-render once if it was off enough to misplace the window.
+        const sampleRow = tableBody.querySelector('tr:not(.v-spacer)');
+        if (sampleRow) {
+            const h = sampleRow.getBoundingClientRect().height;
+            if (h > 0 && Math.abs(h - estRowHeight) > 1) {
+                estRowHeight = h;
+                renderBodyWindow();
+            }
+        }
+    }
+
+    // Re-render just the visible window (used on scroll; never rebuilds header).
+    function renderBodyWindow() {
+        if (!meta || currentPageRows.length === 0) return;
+        renderBody();
+    }
+
+    gridWrapper.addEventListener('scroll', () => {
+        if (virtScrollScheduled) return;
+        virtScrollScheduled = true;
+        requestAnimationFrame(() => {
+            virtScrollScheduled = false;
+            renderBodyWindow();
+        });
+    });
 
     function escapeHtml(s) {
         return String(s).replace(/[&<>"']/g, c => ({
