@@ -295,6 +295,28 @@ tbody tr:hover {
     border: 1px solid var(--vscode-input-border);
 }
 
+.var-bulk-actions {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.btn-bulk {
+    flex: 1;
+    padding: 4px 8px;
+    font-size: 12px;
+    cursor: pointer;
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+    border: 1px solid var(--vscode-button-border, transparent);
+    border-radius: 2px;
+}
+
+.btn-bulk:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
 #var-list {
     flex: 1;
     overflow-y: auto;

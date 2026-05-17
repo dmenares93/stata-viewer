@@ -69,6 +69,8 @@
     const clearFilterBtn = document.getElementById('clear-filter-btn');
     const filterError = document.getElementById('filter-error');
     const varSearchInput = document.getElementById('var-search');
+    const selectAllVarsBtn = document.getElementById('select-all-vars');
+    const deselectAllVarsBtn = document.getElementById('deselect-all-vars');
     const stats = document.getElementById('stats');
     const toggleLabelsBtn = document.getElementById('toggle-labels-btn');
     const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
@@ -459,6 +461,7 @@
                 else visibleColumns.delete(i);
                 renderHeader();
                 renderBody();
+                updateBulkActions();
             });
 
             const text = document.createElement('label');
@@ -478,7 +481,31 @@
             div.appendChild(exploreBtn);
             varList.appendChild(div);
         });
+        updateBulkActions();
     }
+
+    // "Select all" only shows when not every variable is selected.
+    // "Deselect all" only shows when at least one variable is selected.
+    function updateBulkActions() {
+        if (!meta) return;
+        const total = meta.headers.length;
+        const selected = visibleColumns.size;
+        selectAllVarsBtn.style.display = selected < total ? '' : 'none';
+        deselectAllVarsBtn.style.display = selected > 0 ? '' : 'none';
+    }
+
+    selectAllVarsBtn.addEventListener('click', () => {
+        visibleColumns = new Set(meta.headers.map((_, i) => i));
+        renderSidebar();
+        renderHeader();
+        renderBody();
+    });
+    deselectAllVarsBtn.addEventListener('click', () => {
+        visibleColumns = new Set();
+        renderSidebar();
+        renderHeader();
+        renderBody();
+    });
 
     varSearchInput.addEventListener('input', e => {
         const query = e.target.value.toLowerCase();

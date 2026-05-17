@@ -37,32 +37,35 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
             enableScripts: true,
         };
 
-        // Per-document state.
-        let cachedBuffer: Buffer | null = null;
+        // Per-document state. Note we do NOT keep the raw file buffer around:
+        // it is only needed during parsing. After parseColumnarAsync builds the
+        // columnar structures, nothing (filters, sort, paging, tabulate) reads
+        // the raw bytes again, so holding it would waste ~1 file's worth of RAM
+        // (e.g. ~1.6 GB for casen_2024.dta) for the lifetime of the tab.
         let columnar: DtaColumnar | null = null;
         let view: DtaView | null = null;
-        let loadingPromise: Promise<{ buf: Buffer; columnar: DtaColumnar; view: DtaView }> | null = null;
+        let loadingPromise: Promise<{ columnar: DtaColumnar; view: DtaView }> | null = null;
 
-        const loadAll = async (): Promise<{ buf: Buffer; columnar: DtaColumnar; view: DtaView }> => {
-            if (cachedBuffer && columnar && view) return { buf: cachedBuffer, columnar, view };
+        const loadAll = async (): Promise<{ columnar: DtaColumnar; view: DtaView }> => {
+            if (columnar && view) return { columnar, view };
             if (loadingPromise) return loadingPromise;
             loadingPromise = (async () => {
-                if (!cachedBuffer) {
-                    // Read directly from the local filesystem with Node `fs`.
+                if (!columnar) {
+                    // Read the file only to parse it; the buffer is local and
+                    // becomes eligible for GC as soon as this scope exits.
+                    let buf: Buffer;
                     // vscode.workspace.fs.readFile marshals the whole file through
                     // the extension-host RPC layer and effectively hangs on very
                     // large files (>1 GB). Node fs reads the same file in <300ms.
                     // For non-file schemes, fall back to the workspace FS API.
                     if (document.uri.scheme === 'file') {
-                        cachedBuffer = await fs.promises.readFile(document.uri.fsPath);
+                        buf = await fs.promises.readFile(document.uri.fsPath);
                     } else {
                         const fileData = await vscode.workspace.fs.readFile(document.uri);
                         // Wrap without copying (avoids a full second copy of the buffer).
-                        cachedBuffer = Buffer.from(fileData.buffer, fileData.byteOffset, fileData.byteLength);
+                        buf = Buffer.from(fileData.buffer, fileData.byteOffset, fileData.byteLength);
                     }
-                }
-                if (!columnar) {
-                    columnar = await DtaParser.parseColumnarAsync(cachedBuffer, {
+                    columnar = await DtaParser.parseColumnarAsync(buf, {
                         onProgress: (rowsRead, totalRows) => {
                             webviewPanel.webview.postMessage({
                                 command: 'loadProgress',
@@ -71,9 +74,10 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
                             });
                         },
                     });
+                    // `buf` goes out of scope here -> the raw file bytes are freed.
                 }
                 if (!view) view = new DtaView(columnar);
-                return { buf: cachedBuffer!, columnar: columnar!, view: view! };
+                return { columnar: columnar!, view: view! };
             })();
             try {
                 return await loadingPromise;
@@ -83,7 +87,6 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
         };
 
         const invalidate = () => {
-            cachedBuffer = null;
             columnar = null;
             view = null;
         };
@@ -106,7 +109,7 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
                     webviewPanel.webview.postMessage({ command: 'showLoading' });
                     await this.loadData(document.uri, webviewPanel, loadAll);
                 } else if (message.command === 'tabulate') {
-                    const { buf, columnar, view: v } = await loadAll();
+                    const { columnar, view: v } = await loadAll();
                     // Two independent filters can apply:
                     //   - inheritGeneral: combine with the table's general filter (view.indices)
                     //   - explorerExpr: an ad-hoc expression scoped to this tabulation
@@ -208,7 +211,7 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
     private async loadData(
         uri: vscode.Uri,
         webviewPanel: vscode.WebviewPanel,
-        loadAll: () => Promise<{ buf: Buffer; columnar: DtaColumnar; view: DtaView }>,
+        loadAll: () => Promise<{ columnar: DtaColumnar; view: DtaView }>,
     ) {
         const stats = await vscode.workspace.fs.stat(uri);
         const lastModified = new Date(stats.mtime);
@@ -322,6 +325,10 @@ export class DtaEditorProvider implements vscode.CustomReadonlyEditorProvider {
                         </div>
                         <div class="sidebar-search">
                              <input type="text" id="var-search" placeholder="Filter variables...">
+                        </div>
+                        <div class="var-bulk-actions">
+                            <button id="select-all-vars" class="btn-bulk">Select all</button>
+                            <button id="deselect-all-vars" class="btn-bulk">Deselect all</button>
                         </div>
                         <div id="var-list"></div>
                     </div>
